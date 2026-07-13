@@ -1,0 +1,159 @@
+{
+  "aws": [
+    {
+      "id": "aws-passrole-lambda",
+      "title": "iam:PassRole + Lambda \u2192 Privilege Escalation",
+      "severity": "critical",
+      "summary": "The single most common AWS privesc path. An identity with iam:PassRole and lambda:CreateFunction/InvokeFunction can attach a high-privilege role to a new Lambda function, then invoke it to execute code with that role's permissions.",
+      "nodes": [
+        { "id": "n1", "label": "Low-priv IAM user/role", "type": "actor" },
+        { "id": "n2", "label": "iam:PassRole + lambda:CreateFunction", "type": "permission" },
+        { "id": "n3", "label": "Create Lambda w/ admin execution role", "type": "action" },
+        { "id": "n4", "label": "Invoke function \u2192 code runs as admin role", "type": "action" },
+        { "id": "n5", "label": "Full account compromise", "type": "impact" }
+      ],
+      "edges": [["n1","n2"],["n2","n3"],["n3","n4"],["n4","n5"]],
+      "mitre": ["T1548.005", "T1098.001"],
+      "remediation": [
+        "Never grant iam:PassRole without an iam:PassedToService condition scoping which service the role can be passed to.",
+        "Use permission boundaries on roles that can be passed, capping max privilege regardless of the executing identity.",
+        "Alert on CreateFunction + PassRole calls from the same principal in CloudTrail."
+      ]
+    },
+    {
+      "id": "aws-imds-ssrf",
+      "title": "SSRF \u2192 IMDSv1 \u2192 Instance Role Credential Theft",
+      "severity": "critical",
+      "summary": "A server-side request forgery bug in a public-facing app on an EC2 instance is used to reach the instance metadata service and steal the temporary credentials of the instance's IAM role.",
+      "nodes": [
+        { "id": "n1", "label": "SSRF vuln in web app", "type": "actor" },
+        { "id": "n2", "label": "Request to 169.254.169.254 (IMDSv1, no hop limit)", "type": "action" },
+        { "id": "n3", "label": "Steal instance role temp credentials", "type": "action" },
+        { "id": "n4", "label": "Use creds for whatever the role can touch", "type": "impact" }
+      ],
+      "edges": [["n1","n2"],["n2","n3"],["n3","n4"]],
+      "mitre": ["T1552.005", "T1078.004"],
+      "remediation": [
+        "Enforce IMDSv2 account-wide (requires session token, mitigates basic SSRF).",
+        "Set metadata hop limit to 1 on instances behind proxies/containers.",
+        "Scope instance role permissions tightly \u2014 assume the role will eventually be stolen."
+      ]
+    },
+    {
+      "id": "aws-public-s3",
+      "title": "Public S3 Bucket \u2192 Sensitive Data Exposure",
+      "severity": "high",
+      "summary": "A bucket policy or ACL misconfiguration (often from a copy-pasted Terraform module) leaves a bucket world-readable, exposing backups, logs, or Terraform state files containing secrets.",
+      "nodes": [
+        { "id": "n1", "label": "Misconfigured bucket policy/ACL", "type": "actor" },
+        { "id": "n2", "label": "Public read access", "type": "permission" },
+        { "id": "n3", "label": "Enumerate/download objects", "type": "action" },
+        { "id": "n4", "label": "Secrets in tfstate/backups exposed", "type": "impact" }
+      ],
+      "edges": [["n1","n2"],["n2","n3"],["n3","n4"]],
+      "mitre": ["T1530", "T1619"],
+      "remediation": [
+        "Enable S3 Block Public Access at the account level, not just per-bucket.",
+        "Never store Terraform state with secrets in S3 without encryption + strict bucket policy; prefer a state backend with locking and access logging.",
+        "Use AWS Config rules (s3-bucket-public-read-prohibited) to continuously detect drift."
+      ]
+    },
+    {
+      "id": "aws-cross-account-trust",
+      "title": "Overly Permissive Cross-Account Trust Policy",
+      "severity": "high",
+      "summary": "A role's trust policy uses a wildcard or overly broad Principal, allowing any AWS account (not just the intended partner account) to assume it.",
+      "nodes": [
+        { "id": "n1", "label": "Role trust policy with Principal: *", "type": "actor" },
+        { "id": "n2", "label": "Any AWS account can sts:AssumeRole", "type": "permission" },
+        { "id": "n3", "label": "External account assumes role", "type": "action" },
+        { "id": "n4", "label": "Access to role's permission set", "type": "impact" }
+      ],
+      "edges": [["n1","n2"],["n2","n3"],["n3","n4"]],
+      "mitre": ["T1078.004"],
+      "remediation": [
+        "Always scope trust policy Principal to specific account IDs or org IDs.",
+        "Require ExternalId on cross-account trust relationships.",
+        "Audit trust policies with IAM Access Analyzer's external access findings."
+      ]
+    }
+  ],
+  "azure": [
+    {
+      "id": "azure-imds-token-theft",
+      "title": "SSRF \u2192 IMDS \u2192 Managed Identity Token Theft",
+      "severity": "critical",
+      "summary": "The Azure equivalent of the AWS IMDS attack: an SSRF bug on a VM reaches the instance metadata endpoint and pulls an OAuth token for the VM's managed identity.",
+      "nodes": [
+        { "id": "n1", "label": "SSRF vuln on Azure VM app", "type": "actor" },
+        { "id": "n2", "label": "Request to 169.254.169.254/metadata/identity", "type": "action" },
+        { "id": "n3", "label": "Steal managed identity access token", "type": "action" },
+        { "id": "n4", "label": "Access anything the identity has RBAC on", "type": "impact" }
+      ],
+      "edges": [["n1","n2"],["n2","n3"],["n3","n4"]],
+      "mitre": ["T1552.005", "T1078.004"],
+      "remediation": [
+        "Require the Metadata: true header (blocks naive SSRF proxies) and validate it server-side.",
+        "Use system-assigned identities scoped to least privilege \u2014 avoid broad Contributor grants to the identity.",
+        "Monitor Entra ID sign-in logs for managed identity token use from unexpected IPs."
+      ]
+    },
+    {
+      "id": "azure-contributor-run-command",
+      "title": "Contributor Role \u2192 VM Run Command \u2192 SYSTEM Execution",
+      "severity": "critical",
+      "summary": "A user with only Contributor (not Owner) on a VM resource can use Run Command or the Custom Script Extension to execute arbitrary code as SYSTEM/root on the VM \u2014 a well-known Azure RBAC gap.",
+      "nodes": [
+        { "id": "n1", "label": "User with Contributor role on VM", "type": "actor" },
+        { "id": "n2", "label": "Microsoft.Compute/virtualMachines/runCommand/action", "type": "permission" },
+        { "id": "n3", "label": "Execute script as SYSTEM/root", "type": "action" },
+        { "id": "n4", "label": "Steal local secrets / pivot via VM's managed identity", "type": "impact" }
+      ],
+      "edges": [["n1","n2"],["n2","n3"],["n3","n4"]],
+      "mitre": ["T1548.005", "T1078.004"],
+      "remediation": [
+        "Treat Contributor on compute resources as equivalent to admin on the box \u2014 scope with custom roles that deny runCommand/action where not needed.",
+        "Use Azure Policy to restrict who can attach the Custom Script Extension.",
+        "Enable Defender for Cloud alerts on Run Command usage outside change windows."
+      ]
+    },
+    {
+      "id": "azure-app-registration-overprivileged",
+      "title": "Over-Privileged App Registration \u2192 Tenant Compromise",
+      "severity": "critical",
+      "summary": "An Entra ID app registration granted broad Graph API permissions (e.g., Directory.ReadWrite.All) is compromised or its credentials leaked, giving an attacker tenant-wide control.",
+      "nodes": [
+        { "id": "n1", "label": "App registration w/ Directory.ReadWrite.All", "type": "actor" },
+        { "id": "n2", "label": "Client secret leaked/phished", "type": "permission" },
+        { "id": "n3", "label": "Authenticate as the app via Graph API", "type": "action" },
+        { "id": "n4", "label": "Modify roles, create backdoor accounts", "type": "impact" }
+      ],
+      "edges": [["n1","n2"],["n2","n3"],["n3","n4"]],
+      "mitre": ["T1098.001", "T1136.003"],
+      "remediation": [
+        "Grant Graph API permissions on the principle of least privilege; avoid *.ReadWrite.All where a scoped alternative exists.",
+        "Use certificate-based auth instead of client secrets for app registrations, and rotate/monitor secret expiry.",
+        "Require admin consent workflow review for any new high-privilege permission grant."
+      ]
+    },
+    {
+      "id": "azure-storage-key-leak",
+      "title": "Leaked Storage Account Key \u2192 Full Storage Takeover",
+      "severity": "high",
+      "summary": "Storage account access keys grant full control (read/write/delete) over all containers and are often committed to repos or left in CI logs \u2014 unlike scoped SAS tokens they can't be limited to one container.",
+      "nodes": [
+        { "id": "n1", "label": "Storage account key in repo/CI logs", "type": "actor" },
+        { "id": "n2", "label": "Full account-level key (not scoped)", "type": "permission" },
+        { "id": "n3", "label": "Authenticate directly to storage API", "type": "action" },
+        { "id": "n4", "label": "Read/write/delete all containers", "type": "impact" }
+      ],
+      "edges": [["n1","n2"],["n2","n3"],["n3","n4"]],
+      "mitre": ["T1552.005", "T1530"],
+      "remediation": [
+        "Prefer Entra ID (Azure AD) auth + RBAC over shared access keys wherever possible.",
+        "If keys must be used, rotate regularly and use SAS tokens scoped to container + time window instead.",
+        "Disable shared key access on the storage account (allowSharedKeyAccess: false) once RBAC migration is complete."
+      ]
+    }
+  ]
+}

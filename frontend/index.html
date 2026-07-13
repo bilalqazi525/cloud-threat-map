@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cloud Threat Map — AWS &amp; Azure Attack Paths</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+
+<header class="site-header">
+  <div class="brand">
+    <span class="brand-mark">◈</span>
+    <div>
+      <h1>Cloud Threat Map</h1>
+      <p class="tagline">Live attack paths across AWS &amp; Azure — mapped, explained, remediated.</p>
+    </div>
+  </div>
+  <div class="feed-status" id="feedStatus">
+    <span class="pulse-dot"></span>
+    <span id="feedStatusText">Connecting to live feed…</span>
+  </div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="paths" role="tab">Attack Paths</button>
+  <button class="tab" data-tab="matrix" role="tab">MITRE Cloud Matrix</button>
+  <button class="tab" data-tab="feed" role="tab">Live Threat Feed</button>
+</nav>
+
+<main>
+
+  <!-- ATTACK PATHS -->
+  <section id="panel-paths" class="panel active">
+    <div class="cloud-toggle">
+      <button class="cloud-btn active" data-cloud="aws">AWS</button>
+      <button class="cloud-btn" data-cloud="azure">Azure</button>
+    </div>
+
+    <div class="paths-layout">
+      <div class="paths-list" id="pathsList"></div>
+      <div class="path-detail" id="pathDetail">
+        <div class="empty-state">Select an attack path to trace the chain.</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- MITRE MATRIX -->
+  <section id="panel-matrix" class="panel">
+    <div class="matrix-intro">
+      <h2>MITRE ATT&amp;CK<sup>®</sup> Cloud Matrix</h2>
+      <p>Techniques observed against cloud environments, grouped by tactic. This is a curated subset focused on AWS/Azure relevance — see attack.mitre.org for the full matrix.</p>
+    </div>
+    <div id="matrixGrid" class="matrix-grid"></div>
+  </section>
+
+  <!-- LIVE FEED -->
+  <section id="panel-feed" class="panel">
+    <div class="feed-intro">
+      <h2>Live Cloud-Relevant Exploited Vulnerabilities</h2>
+      <p>Pulled server-side from the <strong>CISA Known Exploited Vulnerabilities (KEV) catalog</strong>, filtered for cloud/identity-relevant vendors. Refreshes every 15 minutes.</p>
+    </div>
+    <div id="feedList" class="feed-list">
+      <div class="empty-state">Loading live feed…</div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="site-footer">
+  <p>Built as a demonstration project · Attack-path and MITRE data curated for portfolio purposes, cross-check against attack.mitre.org and vendor advisories before operational use.</p>
+</footer>
+
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
